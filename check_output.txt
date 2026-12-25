@@ -1,0 +1,22 @@
+PC-11846 Verification Report
+orig_solve_sha256=098afe8ab631060429218c6ac3f72334049adcb5c4e5c5eba13a129b857e1698
+original_runs=512 failed=0 not_reached=0 div_max=8.90e-15
+original_resolved_kmax_keta>=1.5=0/16 >=1.0=0/16
+original_neg_budget_final=504/512 worst_abs=0.02080 worst_rel=0.00439
+selftest: euler=7.985x wave_IF_amp=2.18e-14 wave_IF_ph=2.02e-14 nl_IF_RK3=7.989x nl_IF_FE=1.987x(106.4x) nl_RK3_RK3=7.939x(99.8x) parseval=8.78e-16
+parity_n72: steps=2155 max_dEk=4.60e-10 max_dT=4.90e-11 budg_arch=-1.99426e-02 budg_IF=-3.16952e-03 gain=6.29x
+dth_n48: if_rk3=7.991x if_fe=1.984x rk3_rk3=7.940x rk3_fe=0.219x
+suite_a_runs=34 suite_b_runs=30 total_fixed_runs=64
+ro_slope_b1_f10_80=1.7249 ro_slope_b15_f10_40=1.6542
+box_ratios_a={"f0_15_over_10": 0.7428, "f10_15_over_10": 1.2381, "f20_15_over_10": 1.6667, "f20_20_over_10": 1.3218, "f20_Tw10_20_over_10": 1.8066, "f40_15_over_10": 1.4821}
+drag_control={"T_ratio_d1_over_d02": 1.0743, "kmin_ratio_d02_over_d1": 7.0899}
+origp_ratios={"f20_T_15_over_10": 0.9009, "f20_Tw05_15_over_10": 1.0148, "f40_T_15_over_10": 0.995, "f80_T_15_over_10": 3.2876, "f80_Tw05_15_over_10": 3.7865}
+tamper[manifest_sha256]=REJECTED
+tamper[dropped_orig_case]=REJECTED
+tamper[selftest_fail_flag]=REJECTED
+tamper[suite_a_budget_spike]=REJECTED
+tamper[orig_div_spike]=REJECTED
+tamper[truncated_run]=REJECTED
+tamper[kz0_budget_mismatch]=REJECTED
+tamper[parseval_eps_spike]=REJECTED
+{"claim": "partial result", "fixed_runs": 64, "original_runs": 512, "problem": "PC-11846", "tamper_tests_passed": 8, "verdict": "PASS"}
