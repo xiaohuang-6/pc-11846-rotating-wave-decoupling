@@ -401,7 +401,11 @@ def summarize_ensemble(data, i0, max_budg_rel=1e-3, max_kz0_budg_rel=2e-4):
             {
                 "T_kz0_over_eps": round(tr, 5),
                 "Tw05_over_eps": round(tw05, 5),
+                "E_kz0_start": round(s0["E_kz0"], 5),
                 "E_kz0_end": round(s1["E_kz0"], 5),
+                "dE_kz0_dt_over_eps": round((s1["E_kz0"] - s0["E_kz0"]) / dtt / eps, 5),
+                "t_start": s0["t"],
+                "t_end": s1["t"],
             }
         )
 
@@ -459,6 +463,57 @@ def ols_slope(xs, ys):
     return sum((x - mx) * (y - my) for x, y in zip(xs, ys)) / sum((x - mx) ** 2 for x in xs)
 
 
+def audit_wedge_geometry(fixed_datasets):
+    """Exact cubic-dealiased off-plane mode counts and min |k| matching solve_fixed.cpp."""
+    specs = [("res_b1_f20", 1.0, 48), ("res_b15_f20", 1.5, 72), ("res_b2_f20", 2.0, 96)]
+    out = {}
+    for lbl, box, n in specs:
+        mmax = n // 3 - 1
+        c0 = fixed_datasets[lbl]["cases"][0]
+        if c0["n"] != n or c0["box_over_2pi"] != box:
+            raise ValueError(f"wedge geometry mismatch for {lbl}")
+        entry = {}
+        for idx, delta in [(1, 0.05), (2, 0.10)]:
+            cnt_kz0 = 0
+            cnt_off = 0
+            cnt_lt10 = 0
+            min_k = None
+            for i in range(-mmax, mmax + 1):
+                for j in range(-mmax, mmax + 1):
+                    for l in range(0, mmax + 1):
+                        if not i and not j and not l:
+                            continue
+                        r = math.sqrt(i * i + j * j + l * l)
+                        if l / r <= delta + 1e-12:
+                            w = 2 if l > 0 else 1
+                            if l == 0:
+                                cnt_kz0 += w
+                            else:
+                                cnt_off += w
+                                k = r / box
+                                if min_k is None or k < min_k:
+                                    min_k = k
+                                if k < 10.0:
+                                    cnt_lt10 += w
+            if cnt_kz0 + cnt_off != c0["n_modes_wedge"][idx]:
+                raise ValueError(
+                    f"wedge mode count mismatch for {lbl} delta={delta}: "
+                    f"{cnt_kz0 + cnt_off} != {c0['n_modes_wedge'][idx]}"
+                )
+            entry[f"delta_{delta:.2f}"] = {
+                "kz0_modes": cnt_kz0,
+                "offplane_modes": cnt_off,
+                "offplane_k_lt_10": cnt_lt10,
+                "min_offplane_k": round(min_k, 4),
+            }
+        out[f"box_{box}"] = entry
+    assert out["box_1.0"]["delta_0.10"]["offplane_k_lt_10"] == 0
+    assert out["box_1.0"]["delta_0.10"]["min_offplane_k"] > 10.0
+    assert out["box_1.5"]["delta_0.10"]["offplane_k_lt_10"] > 0
+    assert out["box_2.0"]["delta_0.10"]["offplane_k_lt_10"] > out["box_1.5"]["delta_0.10"]["offplane_k_lt_10"]
+    return out
+
+
 def run_all(manifest, selftest_txt, orig_shards, fixed_datasets, data_dir=DATA):
     orig_sha = verify_manifest(manifest, data_dir)
     st = verify_selftest(selftest_txt)
@@ -506,15 +561,39 @@ def run_all(manifest, selftest_txt, orig_shards, fixed_datasets, data_dir=DATA):
     box_ratios_a = {
         "f0_15_over_10": suite_a["res_b15_f0"]["T_kz0_over_eps"] / suite_a["res_b1_f0"]["T_kz0_over_eps"],
         "f10_15_over_10": suite_a["res_b15_f10"]["T_kz0_over_eps"] / suite_a["res_b1_f10"]["T_kz0_over_eps"],
+        "f10_20_over_15": suite_a["res_b2_f10"]["T_kz0_over_eps"] / suite_a["res_b15_f10"]["T_kz0_over_eps"],
+        "f10_Tw10_20_over_15": suite_a["res_b2_f10"]["Tw10_over_eps"] / suite_a["res_b15_f10"]["Tw10_over_eps"],
         "f20_15_over_10": suite_a["res_b15_f20"]["T_kz0_over_eps"] / suite_a["res_b1_f20"]["T_kz0_over_eps"],
-        "f40_15_over_10": suite_a["res_b15_f40"]["T_kz0_over_eps"] / suite_a["res_b1_f40"]["T_kz0_over_eps"],
         "f20_20_over_10": suite_a["res_b2_f20"]["T_kz0_over_eps"] / suite_a["res_b1_f20"]["T_kz0_over_eps"],
+        "f20_20_over_15": suite_a["res_b2_f20"]["T_kz0_over_eps"] / suite_a["res_b15_f20"]["T_kz0_over_eps"],
         "f20_Tw10_20_over_10": suite_a["res_b2_f20"]["Tw10_over_eps"] / suite_a["res_b1_f20"]["Tw10_over_eps"],
+        "f20_Tw10_20_over_15": suite_a["res_b2_f20"]["Tw10_over_eps"] / suite_a["res_b15_f20"]["Tw10_over_eps"],
+        "f40_15_over_10": suite_a["res_b15_f40"]["T_kz0_over_eps"] / suite_a["res_b1_f40"]["T_kz0_over_eps"],
     }
     assert box_ratios_a["f0_15_over_10"] < 0.85
     assert box_ratios_a["f20_15_over_10"] > 1.5
     assert box_ratios_a["f40_15_over_10"] > 1.3
     assert box_ratios_a["f20_Tw10_20_over_10"] > 1.6
+    assert box_ratios_a["f10_20_over_15"] < 1.0
+    assert box_ratios_a["f20_20_over_15"] < 1.0
+
+    # Propagated SE for f10 box=1.5/1.0 ratio (scatter check)
+    m1_10, se1_10 = suite_a["res_b1_f10"]["T_kz0_over_eps"], suite_a["res_b1_f10"]["T_kz0_over_eps_se"]
+    m15_10, se15_10 = suite_a["res_b15_f10"]["T_kz0_over_eps"], suite_a["res_b15_f10"]["T_kz0_over_eps_se"]
+    f10_ratio_se = box_ratios_a["f10_15_over_10"] * math.sqrt((se1_10 / m1_10) ** 2 + (se15_10 / m15_10) ** 2)
+
+    wedge_geom = audit_wedge_geometry(fixed_datasets)
+
+    # Confirm strong transient E_kz0 growth in origp_b15_f80 over t in [14, 30]
+    origp_f80_growth = {
+        lbl: {
+            "E_kz0_start": [r["E_kz0_start"] for r in suite_b[lbl]["per_rep"]],
+            "E_kz0_end": [r["E_kz0_end"] for r in suite_b[lbl]["per_rep"]],
+            "dE_kz0_dt_over_eps": [r["dE_kz0_dt_over_eps"] for r in suite_b[lbl]["per_rep"]],
+        }
+        for lbl in ["origp_b1_f80", "origp_b15_f80"]
+    }
+    assert all(e1 > 4.0 * e0 for e0, e1 in zip(origp_f80_growth["origp_b15_f80"]["E_kz0_start"], origp_f80_growth["origp_b15_f80"]["E_kz0_end"]))
 
     drag_ctrl = {
         "T_ratio_d1_over_d02": suite_b["n12_b1_f10_d1"]["T_kz0_over_eps"] / suite_b["n12_b1_f10"]["T_kz0_over_eps"],
@@ -542,6 +621,9 @@ def run_all(manifest, selftest_txt, orig_shards, fixed_datasets, data_dir=DATA):
         "ro_slope_b1_f10_80": round(slope_b1, 4),
         "ro_slope_b15_f10_40": round(slope_b15, 4),
         "box_ratios_a": {k: round(v, 4) for k, v in box_ratios_a.items()},
+        "f10_15_over_10_ratio_se": round(f10_ratio_se, 4),
+        "wedge_geometry": wedge_geom,
+        "origp_f80_growth": origp_f80_growth,
         "drag_control": {k: round(v, 4) for k, v in drag_ctrl.items()},
         "origp_ratios": {k: round(v, 4) for k, v in origp_ratios.items()},
         "fixed_runs_total": sum(r["reps"] for r in suite_a.values()) + sum(r["reps"] for r in suite_b.values()),
@@ -647,6 +729,15 @@ def main():
     print(f"suite_a_runs={sum(r['reps'] for r in summary['suite_a'].values())} suite_b_runs={sum(r['reps'] for r in summary['suite_b'].values())} total_fixed_runs={summary['fixed_runs_total']}")
     print(f"ro_slope_b1_f10_80={summary['ro_slope_b1_f10_80']:.4f} ro_slope_b15_f10_40={summary['ro_slope_b15_f10_40']:.4f}")
     print(f"box_ratios_a={json.dumps(summary['box_ratios_a'], sort_keys=True)}")
+    print(f"f10_15_over_10_se={summary['f10_15_over_10_ratio_se']:.4f}")
+    wg = summary["wedge_geometry"]
+    print(
+        f"wedge_d010: b1_mink={wg['box_1.0']['delta_0.10']['min_offplane_k']:.4f}(lt10={wg['box_1.0']['delta_0.10']['offplane_k_lt_10']}) "
+        f"b15_mink={wg['box_1.5']['delta_0.10']['min_offplane_k']:.4f}(lt10={wg['box_1.5']['delta_0.10']['offplane_k_lt_10']}) "
+        f"b2_mink={wg['box_2.0']['delta_0.10']['min_offplane_k']:.4f}(lt10={wg['box_2.0']['delta_0.10']['offplane_k_lt_10']})"
+    )
+    g15 = summary["origp_f80_growth"]["origp_b15_f80"]
+    print(f"origp_b15_f80_Ekz0={g15['E_kz0_start']}->{g15['E_kz0_end']} dE_dt_over_eps={g15['dE_kz0_dt_over_eps']}")
     print(f"drag_control={json.dumps(summary['drag_control'], sort_keys=True)}")
     print(f"origp_ratios={json.dumps(summary['origp_ratios'], sort_keys=True)}")
     for name, ok in tcases:

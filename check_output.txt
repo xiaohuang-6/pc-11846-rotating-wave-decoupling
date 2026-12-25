@@ -8,7 +8,10 @@ parity_n72: steps=2155 max_dEk=4.60e-10 max_dT=4.90e-11 budg_arch=-1.99426e-02 b
 dth_n48: if_rk3=7.991x if_fe=1.984x rk3_rk3=7.940x rk3_fe=0.219x
 suite_a_runs=34 suite_b_runs=30 total_fixed_runs=64
 ro_slope_b1_f10_80=1.7249 ro_slope_b15_f10_40=1.6542
-box_ratios_a={"f0_15_over_10": 0.7428, "f10_15_over_10": 1.2381, "f20_15_over_10": 1.6667, "f20_20_over_10": 1.3218, "f20_Tw10_20_over_10": 1.8066, "f40_15_over_10": 1.4821}
+box_ratios_a={"f0_15_over_10": 0.7428, "f10_15_over_10": 1.2381, "f10_20_over_15": 0.8401, "f10_Tw10_20_over_15": 1.0628, "f20_15_over_10": 1.6667, "f20_20_over_10": 1.3218, "f20_20_over_15": 0.7931, "f20_Tw10_20_over_10": 1.8066, "f20_Tw10_20_over_15": 1.0064, "f40_15_over_10": 1.4821}
+f10_15_over_10_se=0.2545
+wedge_d010: b1_mink=10.0499(lt10=0) b15_mink=6.6999(lt10=784) b2_mink=5.0249(lt10=1880)
+origp_b15_f80_Ekz0=[0.07175, 0.04415]->[0.35878, 0.33447] dE_dt_over_eps=[0.07176, 0.07258]
 drag_control={"T_ratio_d1_over_d02": 1.0743, "kmin_ratio_d02_over_d1": 7.0899}
 origp_ratios={"f20_T_15_over_10": 0.9009, "f20_Tw05_15_over_10": 1.0148, "f40_T_15_over_10": 0.995, "f80_T_15_over_10": 3.2876, "f80_Tw05_15_over_10": 3.7865}
 tamper[manifest_sha256]=REJECTED
